@@ -2,28 +2,19 @@ import express from "express";
 import { config } from "./config.js";
 import { initFirebase, isFirebaseEnabled } from "./firebase/admin.js";
 import { loadMenu } from "./menu/data.js";
-import { checkOpenWaHealth } from "./ops/openwaHealth.js";
-import { startOpsWatchdog } from "./ops/watchdog.js";
 import { loadRestaurantProfile } from "./restaurant/profile.js";
 import { handleWebhook, logWebhookReady } from "./webhook/handler.js";
 import { startIdleSessionWatcher } from "./session/idleWatcher.js";
+import { initializeWhatsApp, isWhatsAppReady } from "./openwa/client.js";
 
 const app = express();
 
 app.get("/health", async (_req, res) => {
-  const openwa = await checkOpenWaHealth();
+  const whatsappStatus = await Promise.resolve(isWhatsAppReady());
   res.json({
-    ok: openwa.ok,
+    ok: true,
     restaurant: config.restaurant.name,
-    openwaConfigured: Boolean(config.openwa.apiKey),
-    openwa: {
-      ok: openwa.ok,
-      api: openwa.api,
-      sessionReady: openwa.sessionReady,
-      status: openwa.status,
-      reason: openwa.reason,
-    },
-    sessionId: config.openwa.sessionId || null,
+    whatsappReady: whatsappStatus,
     firebase: isFirebaseEnabled(),
     watchdog: config.ops.watchdogEnabled,
   });
@@ -74,11 +65,15 @@ async function bootstrap(): Promise<void> {
     console.log("Firebase: desactivado (modo memoria)");
   }
 
+  // Inicia WhatsApp en background (no bloquea el servidor)
+  initializeWhatsApp().catch((error) => {
+    console.warn("⚠️ Error inicializando WhatsApp:", error);
+  });
+
   app.listen(config.port, () => {
     logWebhookReady();
     startIdleSessionWatcher();
-    startOpsWatchdog();
-    console.log(`API Key configurada: ${config.openwa.apiKey ? "sí" : "no"}`);
+    console.log("🚀 Bot listo. Escanea el QR de WhatsApp cuando aparezca...");
   });
 }
 

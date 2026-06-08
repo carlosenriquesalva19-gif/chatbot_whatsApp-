@@ -20,8 +20,23 @@ set_env_value() {
   local env_file="$1"
   local key="$2"
   local value="$3"
+
   if grep -q "^${key}=" "$env_file" 2>/dev/null; then
-    sed -i '' "s|^${key}=.*|${key}=${value}|" "$env_file"
+    if sed --version >/dev/null 2>&1; then
+      sed -i "s|^${key}=.*|${key}=${value}|" "$env_file"
+    else
+      # Use Node.js fallback if sed -i behaves differently (e.g., Git Bash on Windows)
+      node - <<'NODE'
+const fs = require('fs');
+const path = process.argv[1];
+const key = process.argv[2];
+const value = process.argv[3];
+const content = fs.readFileSync(path, 'utf8').split(/\r?\n/);
+const out = content.map(line => line.replace(new RegExp(`^${key}=.*`), `${key}=${value}`));
+fs.writeFileSync(path, out.join('\n'));
+NODE
+"$env_file" "$key" "$value"
+    fi
   else
     echo "${key}=${value}" >> "$env_file"
   fi
